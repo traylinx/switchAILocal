@@ -70,7 +70,7 @@ func SetCurrentConfig(cfg *config.Config) {
 // StartAutoUpdater launches a background goroutine that periodically ensures the management asset is up to date.
 // It is opt-in via SWITCHAILOCAL_PANEL_AUTO_UPDATE=1 and respects disable-control-panel on every iteration.
 func StartAutoUpdater(ctx context.Context, configFilePath string) {
-	if !isPanelAutoUpdateEnabled() {
+	if !IsPanelAutoUpdateEnabled() {
 		log.Debug("management asset auto-updater skipped: opt-in SWITCHAILOCAL_PANEL_AUTO_UPDATE=1 not set")
 		return
 	}
@@ -87,7 +87,9 @@ func StartAutoUpdater(ctx context.Context, configFilePath string) {
 	})
 }
 
-func isPanelAutoUpdateEnabled() bool {
+// IsPanelAutoUpdateEnabled reports whether remote management.html auto-updates
+// from GitHub have been explicitly opted into via SWITCHAILOCAL_PANEL_AUTO_UPDATE.
+func IsPanelAutoUpdateEnabled() bool {
 	v := strings.TrimSpace(strings.ToLower(os.Getenv("SWITCHAILOCAL_PANEL_AUTO_UPDATE")))
 	return v == "1" || v == "true" || v == "yes"
 }
