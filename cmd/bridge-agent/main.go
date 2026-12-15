@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"encoding/json"
 	"flag"
 	"log"
@@ -173,8 +174,8 @@ func authMiddleware(secret string, next http.Handler) http.Handler {
 			return
 		}
 
-		token := strings.TrimPrefix(authHeader, "Bearer ")
-		if token == authHeader || token != secret {
+		token, hasBearer := strings.CutPrefix(authHeader, "Bearer ")
+		if !hasBearer || subtle.ConstantTimeCompare([]byte(token), []byte(secret)) != 1 {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
 		}

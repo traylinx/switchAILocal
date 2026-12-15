@@ -180,3 +180,26 @@ func TestBuildFinalArgsRejectsFlagInjectionInModelAndSessionID(t *testing.T) {
 		t.Fatal("expected flag-like gemini model name to be rejected")
 	}
 }
+
+func TestCodexExtraBodyFlagsStrictlyAllowlistedBooleans(t *testing.T) {
+	codex := &LocalCLIExecutor{
+		Provider:        "codex",
+		Args:            []string{"-p"},
+		SandboxFlag:     "--sandbox",
+		AutoApproveFlag: "--full-auto",
+		YoloFlag:        "--full-auto",
+	}
+	payload := []byte(`{"extra_body":{"cli":{"flags":{"sandbox":true,"arbitrary_flag":"--config=/tmp/evil","extra":"--exec=id"}}}}`)
+	cliOpts, err := extractCLIOptions(payload)
+	if err != nil || cliOpts == nil {
+		t.Fatalf("extractCLIOptions failed: %v", err)
+	}
+	got, err := codex.buildFinalArgs("hello", cliOpts, nil, "codex:default")
+	if err != nil {
+		t.Fatalf("buildFinalArgs failed: %v", err)
+	}
+	want := []string{"--sandbox", "-p", "hello"}
+	if strings.Join(got, "\x00") != strings.Join(want, "\x00") {
+		t.Fatalf("unexpected codex argv: got %q, want %q", got, want)
+	}
+}

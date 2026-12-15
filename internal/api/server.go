@@ -1018,7 +1018,9 @@ func (s *Server) serveManagementControlPanel(c *gin.Context) {
 
 	if _, err := os.Stat(filePath); err != nil {
 		if os.IsNotExist(err) {
-			go managementasset.EnsureLatestManagementHTML(context.Background(), managementasset.StaticDir(s.configFilePath), cfg.ProxyURL, cfg.RemoteManagement.PanelGitHubRepository)
+			if managementasset.IsPanelAutoUpdateEnabled() {
+				go managementasset.EnsureLatestManagementHTML(context.Background(), managementasset.StaticDir(s.configFilePath), cfg.ProxyURL, cfg.RemoteManagement.PanelGitHubRepository)
+			}
 			c.AbortWithStatus(http.StatusNotFound)
 			return
 		}
@@ -1313,19 +1315,16 @@ func isLoopbackOrigin(origin string) bool {
 	return config.IsLoopbackHost(u.Hostname())
 }
 
-// corsMiddleware restricts browser CORS access to explicit loopback origins
-// instead of emitting Access-Control-Allow-Origin: *.
+// corsMiddleware restricts browser cross-origin access to explicit loopback
+// origins and aborts any non-loopback or "null" Origin request (including
+// non-preflight "simple" POSTs) with 403 before route execution.
 func corsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		origin := strings.TrimSpace(c.GetHeader("Origin"))
 		c.Header("Vary", "Origin")
 		if origin != "" {
 			if !isLoopbackOrigin(origin) {
-				if c.Request.Method == http.MethodOptions {
-					c.AbortWithStatus(http.StatusForbidden)
-					return
-				}
-				c.Next()
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden cross-origin request"})
 				return
 			}
 			c.Header("Access-Control-Allow-Origin", origin)

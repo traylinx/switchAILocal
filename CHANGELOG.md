@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.6.9] - 2026-12-15
+
+- Security: reject all non-loopback and `null` `Origin` requests (including non-preflight "simple" `POST` requests) with `403 Forbidden` before route execution to close browser-to-localhost CSRF.
+- Security: gate `serveManagementControlPanel`'s fallback GitHub asset fetch behind `SWITCHAILOCAL_PANEL_AUTO_UPDATE=1` so enabling a local static control panel never fetches unpinned remote HTML/JS without opt-in.
+- Security: use constant-time secret comparison (`crypto/subtle.ConstantTimeCompare`) in `bridge-agent` bearer token authentication.
+
 ## [0.6.8] - 2026-12-15
 
 - Security: default server `host` binding to `127.0.0.1` (loopback-only) and fail closed when a non-loopback host is configured without `api-keys` or `access.providers`.
