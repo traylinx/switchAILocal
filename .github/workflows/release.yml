@@ -63,13 +63,6 @@ jobs:
           - goos: darwin
             goarch: amd64
             runner: blacksmith-6vcpu-macos-15
-          # darwin/amd64 intentionally omitted.
-          # GitHub's macos-13 Intel runners are heavily queue-limited — v0.1.0
-          # and v0.2.0 both had the darwin/amd64 matrix entry stuck "queued" for
-          # 30+ minutes, blocking the whole release. Intel Mac users build from
-          # source with: git clone && CGO_ENABLED=1 go build ./cmd/server/
-          # (onnxruntime for darwin/amd64 must be installed separately; see
-          # scripts/download-embedding-model.sh for the ARM equivalent).
     steps:
       - uses: actions/checkout@v4
         with:
@@ -104,10 +97,21 @@ jobs:
           mkdir -p "${OUTDIR}"
 
           echo "Building switchAILocal ${GOOS}/${GOARCH}..."
+          if [ "${GOOS}" = "darwin" ] && [ "${GOARCH}" = "amd64" ] && [ "$(uname -m)" = "arm64" ]; then
+            export CC="clang -arch x86_64"
+            export CXX="clang++ -arch x86_64"
+            export CGO_CFLAGS="-arch x86_64"
+            export CGO_LDFLAGS="-arch x86_64"
+          fi
           CGO_ENABLED=1 go build -ldflags="${LDFLAGS}" -o "${OUTDIR}/switchAILocal" ./cmd/server/
 
           echo "Building bridge-agent ${GOOS}/${GOARCH}..."
           CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=${VERSION}" -o "${OUTDIR}/bridge-agent" ./cmd/bridge-agent/
+
+          if [ "${GOOS}" = "darwin" ]; then
+            codesign --force --sign - "${OUTDIR}/switchAILocal"
+            codesign --force --sign - "${OUTDIR}/bridge-agent"
+          fi
 
           cp README.md LICENSE config.example.yaml "${OUTDIR}/"
           cp -R deploy/managed-server "${OUTDIR}/managed-server"
