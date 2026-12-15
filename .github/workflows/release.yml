@@ -24,8 +24,26 @@ jobs:
   security-gate:
     if: github.event_name == 'push'
     uses: ./.github/workflows/go-vulnerability-gate.yml
-  build:
+
+  prepare-release:
+    name: Prepare draft release
     needs: security-gate
+    if: github.event_name == 'push'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          TARGET: ${{ needs.security-gate.outputs.source_commit }}
+        run: |
+          if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$REPO" --target "$TARGET" --title "$TAG" --draft --generate-notes
+          fi
+
+  build:
+    needs: [security-gate, prepare-release]
     if: github.event_name == 'push'
     name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
     runs-on: ${{ matrix.runner }}
@@ -60,7 +78,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
 
       - name: Verify scanned checkout
@@ -105,45 +123,41 @@ jobs:
             shasum -a 256 "${OUTDIR}.zip" > "${OUTDIR}.zip.sha256"
           fi
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: |
-            switchAILocal_*.tar.gz
-            switchAILocal_*.tar.gz.sha256
-            switchAILocal_*.zip
-            switchAILocal_*.zip.sha256
+      - name: Upload assets to draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release upload "$TAG" -R "$REPO" \
+            switchAILocal_*.tar.gz \
+            switchAILocal_*.tar.gz.sha256 \
+            switchAILocal_*.zip \
+            switchAILocal_*.zip.sha256 \
+            --clobber
 
   release:
-    name: Create Release
+    name: Publish Release
     if: github.event_name == 'push'
     needs: [build, security-gate]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.security-gate.outputs.source_commit }}
-
-      - name: Download all artifacts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: release-*
-          merge-multiple: true
-
-      - name: Generate checksums
+      - name: Generate checksums and publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
-          cat *.sha256 > checksums.txt
+          mkdir -p /tmp/release-sums
+          cd /tmp/release-sums
+          gh release download "$TAG" -R "$REPO" --pattern '*.sha256'
+          LC_ALL=C sort -k2 *.sha256 > checksums.txt
           cat checksums.txt
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          generate_release_notes: true
-          files: |
-            switchAILocal_*.tar.gz
-            switchAILocal_*.zip
-            checksums.txt
+          gh release upload "$TAG" -R "$REPO" checksums.txt --clobber
+          for f in *.sha256; do
+            gh release delete-asset "$TAG" "$f" -R "$REPO" --yes
+          done
+          gh release edit "$TAG" -R "$REPO" --draft=false --latest
 
   publish-npm:
     name: Publish npm package
