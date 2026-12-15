@@ -15,7 +15,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -367,6 +369,11 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 		}
 	}
 
+	listenHost := strings.TrimSpace(cfg.Host)
+	if listenHost == "" {
+		listenHost = "127.0.0.1"
+	}
+	engine.Use(hostValidationMiddleware(listenHost))
 	engine.Use(corsMiddleware())
 	wd, err := os.Getwd()
 	if err != nil {
@@ -587,7 +594,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 
 	// Create HTTP server
 	s.server = &http.Server{
-		Addr:              fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
+		Addr:              fmt.Sprintf("%s:%d", listenHost, cfg.Port),
 		Handler:           engine,
 		ReadHeaderTimeout: 3000000 * time.Second,
 		IdleTimeout:       3000000 * time.Second,
@@ -1268,18 +1275,65 @@ func (s *Server) Stop(ctx context.Context) error {
 	return nil
 }
 
-// corsMiddleware returns a Gin middleware handler that adds CORS headers
-// to every response, allowing cross-origin requests.
-//
-// Returns:
-//   - gin.HandlerFunc: The CORS middleware handler
+// hostValidationMiddleware rejects DNS-rebinding requests carrying non-loopback
+// Host headers when the server is bound to a loopback interface.
+func hostValidationMiddleware(listenHost string) gin.HandlerFunc {
+	if !config.IsLoopbackHost(listenHost) {
+		return func(c *gin.Context) { c.Next() }
+	}
+	return func(c *gin.Context) {
+		rawHost := strings.TrimSpace(c.Request.Host)
+		if rawHost != "" {
+			hostOnly := rawHost
+			if h, _, err := net.SplitHostPort(rawHost); err == nil {
+				hostOnly = h
+			} else if strings.HasPrefix(rawHost, "[") && strings.HasSuffix(rawHost, "]") {
+				hostOnly = strings.TrimSuffix(strings.TrimPrefix(rawHost, "["), "]")
+			}
+			if !config.IsLoopbackHost(hostOnly) {
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden host header"})
+				return
+			}
+		}
+		c.Next()
+	}
+}
+
+func isLoopbackOrigin(origin string) bool {
+	u, err := url.Parse(strings.TrimSpace(origin))
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	if u.User != nil || u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	return config.IsLoopbackHost(u.Hostname())
+}
+
+// corsMiddleware restricts browser CORS access to explicit loopback origins
+// instead of emitting Access-Control-Allow-Origin: *.
 func corsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.Header("Access-Control-Allow-Origin", "*")
-		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "*")
+		origin := strings.TrimSpace(c.GetHeader("Origin"))
+		c.Header("Vary", "Origin")
+		if origin != "" {
+			if !isLoopbackOrigin(origin) {
+				if c.Request.Method == http.MethodOptions {
+					c.AbortWithStatus(http.StatusForbidden)
+					return
+				}
+				c.Next()
+				return
+			}
+			c.Header("Access-Control-Allow-Origin", origin)
+			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+			c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-API-Key, X-Management-Key, X-Requested-With, Accept")
+		}
 
-		if c.Request.Method == "OPTIONS" {
+		if c.Request.Method == http.MethodOptions {
 			c.AbortWithStatus(http.StatusNoContent)
 			return
 		}

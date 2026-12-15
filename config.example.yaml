@@ -10,9 +10,9 @@
 # =============================================================================
 
 # Server host/interface to bind to.
-# Default is empty ("") to bind all interfaces (IPv4 + IPv6).
-# Use "127.0.0.1" or "localhost" to restrict access to local machine only.
-host: ""
+# Default is "127.0.0.1" (loopback-only) for safety.
+# Non-loopback bindings (e.g. "0.0.0.0") require api-keys or access.providers to be configured.
+host: "127.0.0.1"
 
 # Server port (default: 18080)
 port: 18080
@@ -161,7 +161,9 @@ remote-management:
   secret-key: ""
 
   # Disable the bundled management control panel asset download and HTTP route when true.
-  disable-control-panel: false
+  # Defaults to true; set to false only if you explicitly want the web management UI.
+  # Remote panel auto-updates from GitHub additionally require SWITCHAILOCAL_PANEL_AUTO_UPDATE=1.
+  disable-control-panel: true
 
   # GitHub repository for the management control panel assets.
   panel-github-repository: "https://github.com/traylinx/switchAILocal-Management-Center"

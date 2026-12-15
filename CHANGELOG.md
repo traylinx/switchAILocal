@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.6.8] - 2026-12-15
+
+- Security: default server `host` binding to `127.0.0.1` (loopback-only) and fail closed when a non-loopback host is configured without `api-keys` or `access.providers`.
+- Security: replace wildcard `Access-Control-Allow-Origin: *` CORS headers (including SSE handlers) with strict loopback-only origin reflection and add `Host`-header validation to block browser DNS-rebinding attacks against loopback listeners.
+- Security: default `remote-management.disable-control-panel: true` and gate remote `management.html` auto-updates behind explicit opt-in (`SWITCHAILOCAL_PANEL_AUTO_UPDATE=1`).
+- Security: reject flag-like (`-`-prefixed) `model` and `session_id` tokens in CLI executors.
+- Release: run native scrubbed-env `--version` verification in CI and attach GitHub Sigstore SLSA build provenance attestations (`actions/attest-build-provenance`) to all release archives.
+
 ## [0.6.7] - 2026-12-15
 
 - Add `--version` / `-version` CLI flag to `switchAILocal` so post-install verification prints version metadata and exits `0` without loading config or opening a listening port.

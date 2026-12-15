@@ -68,3 +68,27 @@ func TestLoadConfig_AllowsLocalhostDefaultWithoutSecret(t *testing.T) {
 		t.Fatalf("expected no error for localhost default, got: %v", err)
 	}
 }
+
+func TestLoadConfig_RejectsNonLoopbackHostWithoutAPIKeys(t *testing.T) {
+	path := writeTempConfig(t, "host: \"0.0.0.0\"\nport: 18080\n")
+
+	_, err := LoadConfig(path)
+	if err == nil {
+		t.Fatal("expected error for non-loopback host without api-keys, got nil")
+	}
+	if !strings.Contains(err.Error(), "non-loopback host") {
+		t.Fatalf("expected non-loopback error, got: %v", err)
+	}
+}
+
+func TestLoadConfig_AllowsNonLoopbackHostWithAPIKeys(t *testing.T) {
+	path := writeTempConfig(t, "host: \"0.0.0.0\"\nport: 18080\napi-keys:\n  - \"sk-test-123\"\n")
+
+	cfg, err := LoadConfig(path)
+	if err != nil {
+		t.Fatalf("expected non-loopback host with api-keys to succeed, got: %v", err)
+	}
+	if cfg.Host != "0.0.0.0" {
+		t.Fatalf("expected host 0.0.0.0, got %q", cfg.Host)
+	}
+}

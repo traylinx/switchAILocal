@@ -98,7 +98,7 @@ func TestAmpProviderModelRoutes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			server := newTestServer(t)
 
-			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1"+tc.path, nil)
 			req.Header.Set("Authorization", "Bearer test-key")
 
 			rr := httptest.NewRecorder()
@@ -150,7 +150,7 @@ func TestOpenAICompatNamespaceRoutes(t *testing.T) {
 	for _, tc := range testCases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req := httptest.NewRequest(tc.method, "http://127.0.0.1"+tc.path, strings.NewReader(tc.body))
 			req.Header.Set("Authorization", "Bearer test-key")
 			req.Header.Set("Content-Type", "application/json")
 
@@ -218,7 +218,7 @@ func TestIntelligenceManagementRoutes(t *testing.T) {
 	for _, tc := range testCases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(tc.method, tc.path, nil)
+			req := httptest.NewRequest(tc.method, "http://127.0.0.1"+tc.path, nil)
 
 			rr := httptest.NewRecorder()
 			server.engine.ServeHTTP(rr, req)

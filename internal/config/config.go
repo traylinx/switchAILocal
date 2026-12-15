@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"syscall"
@@ -26,11 +27,22 @@ import (
 
 const DefaultPanelGitHubRepository = "https://github.com/traylinx/switchAILocal-Management-Center"
 
+// IsLoopbackHost reports whether host refers exclusively to the local loopback interface.
+func IsLoopbackHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	h = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
 // Config represents the application's configuration, loaded from a YAML file.
 type Config struct {
 	SDKConfig `yaml:",inline"`
 	// Host is the network host/interface on which the API server will bind.
-	// Default is empty ("") to bind all interfaces (IPv4 + IPv6). Use "127.0.0.1" or "localhost" for local-only access.
+	// Defaults to "127.0.0.1" (loopback-only). Non-loopback bindings require api-keys or access.providers.
 	Host string `yaml:"host" json:"-"`
 	// Port is the network port on which the API server will listen.
 	Port int `yaml:"port" json:"-"`
@@ -647,27 +659,38 @@ func LoadConfigOptional(configFile string, optional bool) (*Config, error) {
 	if err != nil {
 		if optional {
 			if os.IsNotExist(err) || errors.Is(err, syscall.EISDIR) {
-				// Missing and optional: return empty config (cloud deploy standby).
-				return &Config{}, nil
+				// Missing and optional: return secure-default standby config.
+				return &Config{
+					Host: "127.0.0.1",
+					RemoteManagement: RemoteManagement{
+						DisableControlPanel: true,
+					},
+				}, nil
 			}
 		}
 		return nil, fmt.Errorf("failed to read config file: %w", err)
 	}
 
-	// In cloud deploy mode (optional=true), if file is empty or contains only whitespace, return empty config.
+	// In cloud deploy mode (optional=true), if file is empty or contains only whitespace, return secure defaults.
 	if optional && len(data) == 0 {
-		return &Config{}, nil
+		return &Config{
+			Host: "127.0.0.1",
+			RemoteManagement: RemoteManagement{
+				DisableControlPanel: true,
+			},
+		}, nil
 	}
 
 	// Unmarshal the YAML data into the Config struct.
 	var cfg Config
 	// Set defaults before unmarshal so that absent keys keep defaults.
-	cfg.Host = "" // Default empty: binds to all interfaces (IPv4 + IPv6)
+	cfg.Host = "127.0.0.1" // Secure default: loopback-only binding
 	cfg.LoggingToFile = false
 	cfg.LogsMaxTotalSizeMB = 0
 	cfg.UsageStatisticsEnabled = false
 	cfg.DisableCooling = false
 	cfg.AmpCode.RestrictManagementToLocalhost = false // Default to false: API key auth is sufficient
+	cfg.RemoteManagement.DisableControlPanel = true    // Secure default: no remote control panel download/serving
 	cfg.RemoteManagement.PanelGitHubRepository = DefaultPanelGitHubRepository
 	cfg.WebsocketAuth = true // Default to true: Secure by default
 
@@ -807,6 +830,16 @@ func LoadConfigOptional(configFile string, optional bool) (*Config, error) {
 
 	// Sync request authentication providers with inline API keys for backwards compatibility.
 	syncInlineAccessProvider(&cfg)
+
+	// Normalize empty host to loopback and fail closed on unauthenticated non-loopback binds.
+	cfg.Host = strings.TrimSpace(cfg.Host)
+	if cfg.Host == "" {
+		cfg.Host = "127.0.0.1"
+	}
+	if !IsLoopbackHost(cfg.Host) && len(cfg.APIKeys) == 0 && len(cfg.Access.Providers) == 0 {
+		return nil, fmt.Errorf("non-loopback host %q requires api-keys or access.providers to be configured: "+
+			"set host: \"127.0.0.1\" for local-only use or configure api-keys", cfg.Host)
+	}
 
 	// Sanitize Gemini API key configuration and migrate legacy entries.
 	cfg.SanitizeGeminiKeys()

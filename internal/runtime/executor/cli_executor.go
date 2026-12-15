@@ -756,6 +756,28 @@ func (e *LocalCLIExecutor) hasTTY() bool {
 	return (fileInfo.Mode() & os.ModeCharDevice) != 0
 }
 
+// isSafeCLIArgToken rejects leading dashes and non-identifier characters so
+// request fields (model name, session_id) can never inject arbitrary CLI flags.
+func isSafeCLIArgToken(s string) bool {
+	if len(s) == 0 || len(s) > 128 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		isAlphaNum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		if i == 0 {
+			if !isAlphaNum {
+				return false
+			}
+			continue
+		}
+		if !isAlphaNum && c != '.' && c != '_' && c != '-' && c != ':' && c != '/' && c != '@' {
+			return false
+		}
+	}
+	return true
+}
+
 // containsFlag checks if a flag is present in a slice of arguments.
 func (e *LocalCLIExecutor) containsFlag(args []string, flag string) bool {
 	for _, arg := range args {
@@ -781,6 +803,9 @@ func (e *LocalCLIExecutor) buildFinalArgs(prompt string, cliOpts *CLIOptions, fo
 			flags = append(flags, e.YoloFlag)
 		}
 		if cliOpts.SessionID != "" && e.SessionFlag != "" {
+			if !isSafeCLIArgToken(cliOpts.SessionID) {
+				return nil, fmt.Errorf("invalid cli session_id: must be alphanumeric identifier without leading dash")
+			}
 			if strings.HasSuffix(e.SessionFlag, "=") {
 				flags = append(flags, e.SessionFlag+cliOpts.SessionID)
 			} else {
@@ -819,6 +844,9 @@ func (e *LocalCLIExecutor) buildFinalArgs(prompt string, cliOpts *CLIOptions, fo
 			// When model is "geminicli:" (bare provider prefix), the CLI
 			// should use its own default model.
 			if cliModel != "" {
+				if !isSafeCLIArgToken(cliModel) {
+					return nil, fmt.Errorf("invalid cli model name: must not start with '-' or contain unsafe characters")
+				}
 				modelFlag := "--model=" + cliModel
 				if !e.containsFlag(flags, "--model") && !e.containsFlag(e.Args, "--model") && !e.containsFlag(flags, "-m") && !e.containsFlag(e.Args, "-m") {
 					flags = append(flags, modelFlag)
@@ -852,6 +880,9 @@ func (e *LocalCLIExecutor) buildFinalArgs(prompt string, cliOpts *CLIOptions, fo
 	// 2b. kimi takes the model as a flag. Its -p consumes the next argument
 	// (the prompt), so the model flag goes before -p with the control flags.
 	if cliModel := stripProviderPrefix(modelName); cliModel != "" && e.Provider == "kimicli" {
+		if !isSafeCLIArgToken(cliModel) {
+			return nil, fmt.Errorf("invalid cli model name: must not start with '-' or contain unsafe characters")
+		}
 		if !e.containsFlag(flags, "--model") && !e.containsFlag(flags, "-m") {
 			finalArgs = append(append([]string{"--model", cliModel}, flags...), e.Args...)
 		}

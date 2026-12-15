@@ -29,8 +29,11 @@ func TestLoadConfig_SecureDefaults(t *testing.T) {
 		t.Error("Security Regression: WebsocketAuth should be true by default")
 	}
 
-	if cfg.Host != "" {
-		t.Errorf("Host should be empty by default (bind all), got: %s", cfg.Host)
+	if cfg.Host != "127.0.0.1" {
+		t.Errorf("Security Regression: Host should default to 127.0.0.1 (loopback-only), got: %s", cfg.Host)
+	}
+	if !cfg.RemoteManagement.DisableControlPanel {
+		t.Error("Security Regression: DisableControlPanel should be true by default")
 	}
 }
 

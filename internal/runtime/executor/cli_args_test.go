@@ -166,3 +166,17 @@ func TestBuildFinalArgsKimiForwardsModel(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildFinalArgsRejectsFlagInjectionInModelAndSessionID(t *testing.T) {
+	kimi := &LocalCLIExecutor{Provider: "kimicli", Args: []string{"-p"}, SessionFlag: "--session"}
+	if _, err := kimi.buildFinalArgs("hello", nil, nil, "kimicli:--dangerously-skip-permissions"); err == nil {
+		t.Fatal("expected flag-like model name to be rejected")
+	}
+	if _, err := kimi.buildFinalArgs("hello", &CLIOptions{SessionID: "--exec=sh"}, nil, "kimicli:k2"); err == nil {
+		t.Fatal("expected flag-like session_id to be rejected")
+	}
+	gemini := &LocalCLIExecutor{Provider: "geminicli", Args: []string{}, PositionalArgsSeparator: "--"}
+	if _, err := gemini.buildFinalArgs("hello", nil, nil, "geminicli:-evil"); err == nil {
+		t.Fatal("expected flag-like gemini model name to be rejected")
+	}
+}
