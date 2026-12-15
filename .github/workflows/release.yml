@@ -67,7 +67,7 @@ jobs:
 
       - name: Install Linux build deps
         if: matrix.goos == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y gcc
+        run: sudo apt-get update && sudo apt-get install -y gcc zip
 
       - name: Build binaries
         env:
@@ -93,10 +93,13 @@ jobs:
           [ -f CHANGELOG.md ] && cp CHANGELOG.md "${OUTDIR}/"
 
           tar czf "${OUTDIR}.tar.gz" "${OUTDIR}/"
+          zip -qr "${OUTDIR}.zip" "${OUTDIR}/"
           if command -v sha256sum &>/dev/null; then
             sha256sum "${OUTDIR}.tar.gz" > "${OUTDIR}.tar.gz.sha256"
+            sha256sum "${OUTDIR}.zip" > "${OUTDIR}.zip.sha256"
           else
             shasum -a 256 "${OUTDIR}.tar.gz" > "${OUTDIR}.tar.gz.sha256"
+            shasum -a 256 "${OUTDIR}.zip" > "${OUTDIR}.zip.sha256"
           fi
 
       - name: Upload artifact
@@ -106,6 +109,8 @@ jobs:
           path: |
             switchAILocal_*.tar.gz
             switchAILocal_*.tar.gz.sha256
+            switchAILocal_*.zip
+            switchAILocal_*.zip.sha256
 
   release:
     name: Create Release
@@ -134,6 +139,7 @@ jobs:
           generate_release_notes: true
           files: |
             switchAILocal_*.tar.gz
+            switchAILocal_*.zip
             checksums.txt
 
   publish-npm:
