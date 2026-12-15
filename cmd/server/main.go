@@ -175,8 +175,10 @@ func main() {
 	var vertexImport string
 	var configPath string
 	var password string
+	var showVersion bool
 
 	// Define command-line flags for different operation modes.
+	flag.BoolVar(&showVersion, "version", false, "Print version information and exit")
 	flag.BoolVar(&login, "login", false, "Login Google Account")
 	flag.BoolVar(&codexLogin, "codex-login", false, "Login to Codex using OAuth")
 	flag.BoolVar(&claudeLogin, "claude-login", false, "Login to Claude using OAuth")
@@ -221,6 +223,10 @@ func main() {
 
 	// Parse the command-line flags.
 	flag.Parse()
+
+	if showVersion {
+		return
+	}
 
 	// Check for memory subcommands before processing other flags
 	if len(os.Args) > 1 && os.Args[1] == "memory" {

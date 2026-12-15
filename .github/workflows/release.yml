@@ -24,8 +24,26 @@ jobs:
   security-gate:
     if: github.event_name == 'push'
     uses: ./.github/workflows/go-vulnerability-gate.yml
-  build:
+
+  prepare-release:
+    name: Prepare draft release
     needs: security-gate
+    if: github.event_name == 'push'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          TARGET: ${{ needs.security-gate.outputs.source_commit }}
+        run: |
+          if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$REPO" --target "$TARGET" --title "$TAG" --draft --generate-notes
+          fi
+
+  build:
+    needs: [security-gate, prepare-release]
     if: github.event_name == 'push'
     name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
     runs-on: ${{ matrix.runner }}
@@ -35,20 +53,16 @@ jobs:
         include:
           - goos: linux
             goarch: amd64
-            runner: ubuntu-latest
+            runner: blacksmith-4vcpu-ubuntu-2404
           - goos: linux
             goarch: arm64
-            runner: ubuntu-24.04-arm
+            runner: blacksmith-4vcpu-ubuntu-2404-arm
           - goos: darwin
             goarch: arm64
-            runner: macos-15
-          # darwin/amd64 intentionally omitted.
-          # GitHub's macos-13 Intel runners are heavily queue-limited — v0.1.0
-          # and v0.2.0 both had the darwin/amd64 matrix entry stuck "queued" for
-          # 30+ minutes, blocking the whole release. Intel Mac users build from
-          # source with: git clone && CGO_ENABLED=1 go build ./cmd/server/
-          # (onnxruntime for darwin/amd64 must be installed separately; see
-          # scripts/download-embedding-model.sh for the ARM equivalent).
+            runner: blacksmith-6vcpu-macos-15
+          - goos: darwin
+            goarch: amd64
+            runner: blacksmith-6vcpu-macos-15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,7 +71,7 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
 
       - name: Verify scanned checkout
@@ -67,7 +81,7 @@ jobs:
 
       - name: Install Linux build deps
         if: matrix.goos == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y gcc
+        run: sudo apt-get update && sudo apt-get install -y gcc zip
 
       - name: Build binaries
         env:
@@ -83,65 +97,78 @@ jobs:
           mkdir -p "${OUTDIR}"
 
           echo "Building switchAILocal ${GOOS}/${GOARCH}..."
+          if [ "${GOOS}" = "darwin" ] && [ "${GOARCH}" = "amd64" ] && [ "$(uname -m)" = "arm64" ]; then
+            export CC="clang -arch x86_64"
+            export CXX="clang++ -arch x86_64"
+            export CGO_CFLAGS="-arch x86_64"
+            export CGO_LDFLAGS="-arch x86_64"
+          fi
           CGO_ENABLED=1 go build -ldflags="${LDFLAGS}" -o "${OUTDIR}/switchAILocal" ./cmd/server/
 
           echo "Building bridge-agent ${GOOS}/${GOARCH}..."
           CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=${VERSION}" -o "${OUTDIR}/bridge-agent" ./cmd/bridge-agent/
+
+          if [ "${GOOS}" = "darwin" ]; then
+            codesign --force --sign - "${OUTDIR}/switchAILocal"
+            codesign --force --sign - "${OUTDIR}/bridge-agent"
+          fi
 
           cp README.md LICENSE config.example.yaml "${OUTDIR}/"
           cp -R deploy/managed-server "${OUTDIR}/managed-server"
           [ -f CHANGELOG.md ] && cp CHANGELOG.md "${OUTDIR}/"
 
           tar czf "${OUTDIR}.tar.gz" "${OUTDIR}/"
+          zip -qr "${OUTDIR}.zip" "${OUTDIR}/"
           if command -v sha256sum &>/dev/null; then
             sha256sum "${OUTDIR}.tar.gz" > "${OUTDIR}.tar.gz.sha256"
+            sha256sum "${OUTDIR}.zip" > "${OUTDIR}.zip.sha256"
           else
             shasum -a 256 "${OUTDIR}.tar.gz" > "${OUTDIR}.tar.gz.sha256"
+            shasum -a 256 "${OUTDIR}.zip" > "${OUTDIR}.zip.sha256"
           fi
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: |
-            switchAILocal_*.tar.gz
-            switchAILocal_*.tar.gz.sha256
+      - name: Upload assets to draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release upload "$TAG" -R "$REPO" \
+            switchAILocal_*.tar.gz \
+            switchAILocal_*.tar.gz.sha256 \
+            switchAILocal_*.zip \
+            switchAILocal_*.zip.sha256 \
+            --clobber
 
   release:
-    name: Create Release
+    name: Publish Release
     if: github.event_name == 'push'
     needs: [build, security-gate]
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.security-gate.outputs.source_commit }}
-
-      - name: Download all artifacts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: release-*
-          merge-multiple: true
-
-      - name: Generate checksums
+      - name: Generate checksums and publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
-          cat *.sha256 > checksums.txt
+          mkdir -p /tmp/release-sums
+          cd /tmp/release-sums
+          gh release download "$TAG" -R "$REPO" --pattern '*.sha256'
+          LC_ALL=C sort -k2 *.sha256 > checksums.txt
           cat checksums.txt
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          generate_release_notes: true
-          files: |
-            switchAILocal_*.tar.gz
-            checksums.txt
+          gh release upload "$TAG" -R "$REPO" checksums.txt --clobber
+          for f in *.sha256; do
+            gh release delete-asset "$TAG" "$f" -R "$REPO" --yes
+          done
+          gh release edit "$TAG" -R "$REPO" --draft=false --latest
 
   publish-npm:
     name: Publish npm package
     needs: [release, security-gate]
     # Runs after a tag release, or alone from workflow_dispatch for an existing tag.
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release.result == 'success') }}
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     # npm trusted publishing: the registry trusts this workflow file
     # (traylinx/switchAILocal, release.yml) through GitHub OIDC. No npm token
     # is stored; provenance is attached automatically.

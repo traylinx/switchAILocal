@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [0.6.7] - 2026-12-15
+
+- Add `--version` / `-version` CLI flag to `switchAILocal` so post-install verification prints version metadata and exits `0` without loading config or opening a listening port.
+- Publish `.zip` release archives alongside `.tar.gz` archives (`darwin_arm64`, `darwin_amd64`, `linux_amd64`, `linux_arm64`) with SHA-256 entries in `checksums.txt`.
+- Security: upgrade Go toolchain to `1.26.12` and `golang.org/x/net` to `v0.64.0` (`GO-2026-7037`, `GO-2026-7039`, `GO-2026-7049`, `GO-2026-7051`, `GO-2026-7052`).
+
 ## [0.6.6] - 2026-11-24
 
 - Per-key rate limit now applies to every key form (Bearer, X-Api-Key, X-Goog-Api-Key, ?key=, ?auth_token=) and counts only authenticated keys.

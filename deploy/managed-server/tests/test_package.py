@@ -75,7 +75,7 @@ class PackageTests(unittest.TestCase):
         for filename in ('release.yml', 'build.yml'):
             text = (workflows / filename).read_text()
             self.assertIn('uses: ./.github/workflows/go-vulnerability-gate.yml', text)
-            self.assertIn('  build:\n    needs: security-gate', text)
+            self.assertRegex(text, r'  build:\n    needs: (?:security-gate|\[[^\]]*\bsecurity-gate\b[^\]]*\])')
             self.assertIn('ref: ${{ needs.security-gate.outputs.source_commit }}', text)
             self.assertIn('test \"' + ('$SHA' if filename == 'build.yml' else '$(git rev-parse HEAD)') + '\" = \"$SCANNED_SHA\"', text)
         gate = (workflows / 'go-vulnerability-gate.yml').read_text()
