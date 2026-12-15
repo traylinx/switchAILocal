@@ -35,13 +35,16 @@ jobs:
         include:
           - goos: linux
             goarch: amd64
-            runner: ubuntu-latest
+            runner: blacksmith-4vcpu-ubuntu-2404
           - goos: linux
             goarch: arm64
-            runner: ubuntu-24.04-arm
+            runner: blacksmith-4vcpu-ubuntu-2404-arm
           - goos: darwin
             goarch: arm64
-            runner: macos-15
+            runner: blacksmith-6vcpu-macos-15
+          - goos: darwin
+            goarch: amd64
+            runner: blacksmith-6vcpu-macos-15
           # darwin/amd64 intentionally omitted.
           # GitHub's macos-13 Intel runners are heavily queue-limited — v0.1.0
           # and v0.2.0 both had the darwin/amd64 matrix entry stuck "queued" for
@@ -116,7 +119,7 @@ jobs:
     name: Create Release
     if: github.event_name == 'push'
     needs: [build, security-gate]
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v4
         with:
@@ -147,7 +150,7 @@ jobs:
     needs: [release, security-gate]
     # Runs after a tag release, or alone from workflow_dispatch for an existing tag.
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release.result == 'success') }}
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     # npm trusted publishing: the registry trusts this workflow file
     # (traylinx/switchAILocal, release.yml) through GitHub OIDC. No npm token
     # is stored; provenance is attached automatically.
