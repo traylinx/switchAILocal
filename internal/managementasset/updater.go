@@ -68,8 +68,12 @@ func SetCurrentConfig(cfg *config.Config) {
 }
 
 // StartAutoUpdater launches a background goroutine that periodically ensures the management asset is up to date.
-// It respects the disable-control-panel flag on every iteration and supports hot-reloaded configurations.
+// It is opt-in via SWITCHAILOCAL_PANEL_AUTO_UPDATE=1 and respects disable-control-panel on every iteration.
 func StartAutoUpdater(ctx context.Context, configFilePath string) {
+	if !isPanelAutoUpdateEnabled() {
+		log.Debug("management asset auto-updater skipped: opt-in SWITCHAILOCAL_PANEL_AUTO_UPDATE=1 not set")
+		return
+	}
 	configFilePath = strings.TrimSpace(configFilePath)
 	if configFilePath == "" {
 		log.Debug("management asset auto-updater skipped: empty config path")
@@ -81,6 +85,11 @@ func StartAutoUpdater(ctx context.Context, configFilePath string) {
 	schedulerOnce.Do(func() {
 		go runAutoUpdater(ctx)
 	})
+}
+
+func isPanelAutoUpdateEnabled() bool {
+	v := strings.TrimSpace(strings.ToLower(os.Getenv("SWITCHAILOCAL_PANEL_AUTO_UPDATE")))
+	return v == "1" || v == "true" || v == "yes"
 }
 
 func runAutoUpdater(ctx context.Context) {

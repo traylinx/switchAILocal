@@ -73,7 +73,7 @@ func TestRateLimit_RouteGroupParity(t *testing.T) {
 
 	// Invalid key on every authenticated route group returns 401 and creates no bucket.
 	for _, ep := range authedEndpoints {
-		req := httptest.NewRequest(ep.method, ep.path, strings.NewReader(ep.body))
+		req := httptest.NewRequest(ep.method, "http://127.0.0.1"+ep.path, strings.NewReader(ep.body))
 		req.Header.Set("X-Api-Key", "invalid-for-"+ep.path)
 		rr := httptest.NewRecorder()
 		s.engine.ServeHTTP(rr, req)
@@ -87,7 +87,7 @@ func TestRateLimit_RouteGroupParity(t *testing.T) {
 
 	// Amp root /threads is bypassed by wrapManagementAuth: stays 200 and creates 0 buckets.
 	for i := 0; i < 3; i++ {
-		req := httptest.NewRequest(http.MethodGet, "/threads", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/threads", nil)
 		req.Header.Set("X-Api-Key", testRateLimitKeyA)
 		rr := closeNotifyRecorder{httptest.NewRecorder()}
 		s.engine.ServeHTTP(rr, req)
@@ -100,7 +100,7 @@ func TestRateLimit_RouteGroupParity(t *testing.T) {
 	}
 
 	// Exhaust key A's burst of 1 on /v1/models.
-	reqFirst := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	reqFirst := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 	reqFirst.Header.Set("Authorization", "Bearer "+testRateLimitKeyA)
 	rrFirst := httptest.NewRecorder()
 	s.engine.ServeHTTP(rrFirst, reqFirst)
@@ -111,7 +111,7 @@ func TestRateLimit_RouteGroupParity(t *testing.T) {
 	// Every other authenticated route group (including POST, amp /api/threads, amp root /threads.rss, ws, custom)
 	// must immediately 429 key A via X-Api-Key.
 	for _, ep := range authedEndpoints[1:] {
-		req := httptest.NewRequest(ep.method, ep.path, strings.NewReader(ep.body))
+		req := httptest.NewRequest(ep.method, "http://127.0.0.1"+ep.path, strings.NewReader(ep.body))
 		req.Header.Set("X-Api-Key", testRateLimitKeyA)
 		rr := closeNotifyRecorder{httptest.NewRecorder()}
 		s.engine.ServeHTTP(rr, req)
@@ -119,7 +119,7 @@ func TestRateLimit_RouteGroupParity(t *testing.T) {
 	}
 
 	// Amp root /threads bypass still succeeds even with key A exhausted.
-	reqThreads := httptest.NewRequest(http.MethodGet, "/threads", nil)
+	reqThreads := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/threads", nil)
 	reqThreads.Header.Set("X-Api-Key", testRateLimitKeyA)
 	rrThreads := closeNotifyRecorder{httptest.NewRecorder()}
 	s.engine.ServeHTTP(rrThreads, reqThreads)
@@ -133,14 +133,14 @@ func TestRateLimit_RouteGroupParity(t *testing.T) {
 	assertNoRawKeyInBuckets(t, s, testRateLimitKeyA)
 
 	// Prove a POST route wired via WithRouterConfigurator consumes and enforces key B's bucket too.
-	reqB1 := httptest.NewRequest(http.MethodPost, "/custom/authed", strings.NewReader(`{}`))
+	reqB1 := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/custom/authed", strings.NewReader(`{}`))
 	reqB1.Header.Set("Authorization", "Bearer "+testRateLimitKeyB)
 	rrB1 := httptest.NewRecorder()
 	s.engine.ServeHTTP(rrB1, reqB1)
 	if rrB1.Code != http.StatusOK {
 		t.Fatalf("first POST /custom/authed for key B: expected 200, got %d", rrB1.Code)
 	}
-	reqB2 := httptest.NewRequest(http.MethodPost, "/custom/authed", strings.NewReader(`{}`))
+	reqB2 := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/custom/authed", strings.NewReader(`{}`))
 	reqB2.Header.Set("X-Api-Key", testRateLimitKeyB)
 	rrB2 := httptest.NewRecorder()
 	s.engine.ServeHTTP(rrB2, reqB2)
@@ -163,7 +163,7 @@ func TestRateLimit_RouterConfiguratorAuthMiddlewareParity(t *testing.T) {
 
 	// Route with AuthMiddleware(nil) stays open/unkeyed (0 buckets, all 200).
 	for i := 0; i < 3; i++ {
-		req := httptest.NewRequest(http.MethodPost, "/ext/echo", nil)
+		req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/ext/echo", nil)
 		rr := httptest.NewRecorder()
 		s.engine.ServeHTTP(rr, req)
 		if rr.Code != http.StatusOK {
@@ -189,7 +189,7 @@ func TestRateLimit_WebsocketAuthDisabledNoBucket(t *testing.T) {
 	}))
 
 	for i := 0; i < 3; i++ {
-		req := httptest.NewRequest(http.MethodGet, "/v1/ws", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/ws", nil)
 		req.Header.Set("Authorization", "Bearer "+testRateLimitKeyA)
 		rr := httptest.NewRecorder()
 		s.engine.ServeHTTP(rr, req)
@@ -249,7 +249,7 @@ func TestRateLimit_OpenModeNoPerKeyLimit(t *testing.T) {
 
 			// More keyless requests than PerKeyBurst must all succeed (200) with 0 buckets.
 			for i := 0; i < perKeyBurst+4; i++ {
-				req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+				req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 				rr := httptest.NewRecorder()
 				s.engine.ServeHTTP(rr, req)
 				if rr.Code != http.StatusOK {
@@ -262,14 +262,14 @@ func TestRateLimit_OpenModeNoPerKeyLimit(t *testing.T) {
 
 			// Rotating ?key=<random> and Bearer <random> in open mode must also create 0 buckets and stay 200.
 			for i := 0; i < perKeyBurst+4; i++ {
-				reqQuery := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/v1/models?key=random-%d", i), nil)
+				reqQuery := httptest.NewRequest(http.MethodGet, fmt.Sprintf("http://127.0.0.1/v1/models?key=random-%d", i), nil)
 				rrQuery := httptest.NewRecorder()
 				s.engine.ServeHTTP(rrQuery, reqQuery)
 				if rrQuery.Code != http.StatusOK {
 					t.Fatalf("open mode ?key=random-%d: expected 200, got %d (body=%s)", i, rrQuery.Code, rrQuery.Body.String())
 				}
 
-				reqHeader := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+				reqHeader := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 				reqHeader.Header.Set("Authorization", fmt.Sprintf("Bearer random-bearer-%d", i))
 				rrHeader := httptest.NewRecorder()
 				s.engine.ServeHTTP(rrHeader, reqHeader)
@@ -317,7 +317,7 @@ func TestRateLimit_SourceNoneMetadataCreatesNoBucket(t *testing.T) {
 	})
 
 	for i := 0; i < 4; i++ {
-		req := httptest.NewRequest(http.MethodGet, "/test", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/test", nil)
 		rr := httptest.NewRecorder()
 		engine.ServeHTTP(rr, req)
 		if rr.Code != http.StatusOK {

@@ -164,7 +164,7 @@ func TestRateLimit_CrossTransportSingleBucket(t *testing.T) {
 
 	// Consume the full per-key burst over Authorization: Bearer.
 	for i := 0; i < 2; i++ {
-		req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 		req.Header.Set("Authorization", "Bearer "+testRateLimitKeyA)
 		rr := httptest.NewRecorder()
 		s.engine.ServeHTTP(rr, req)
@@ -181,7 +181,7 @@ func TestRateLimit_CrossTransportSingleBucket(t *testing.T) {
 		{
 			name: "authorization_bearer",
 			build: func() *http.Request {
-				r := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+				r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 				r.Header.Set("Authorization", "Bearer "+testRateLimitKeyA)
 				return r
 			},
@@ -189,7 +189,7 @@ func TestRateLimit_CrossTransportSingleBucket(t *testing.T) {
 		{
 			name: "x_api_key",
 			build: func() *http.Request {
-				r := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+				r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 				r.Header.Set("X-Api-Key", testRateLimitKeyA)
 				return r
 			},
@@ -197,7 +197,7 @@ func TestRateLimit_CrossTransportSingleBucket(t *testing.T) {
 		{
 			name: "x_goog_api_key",
 			build: func() *http.Request {
-				r := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+				r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 				r.Header.Set("X-Goog-Api-Key", testRateLimitKeyA)
 				return r
 			},
@@ -205,13 +205,13 @@ func TestRateLimit_CrossTransportSingleBucket(t *testing.T) {
 		{
 			name: "query_key",
 			build: func() *http.Request {
-				return httptest.NewRequest(http.MethodGet, "/v1/models?key="+testRateLimitKeyA, nil)
+				return httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models?key="+testRateLimitKeyA, nil)
 			},
 		},
 		{
 			name: "query_auth_token",
 			build: func() *http.Request {
-				return httptest.NewRequest(http.MethodGet, "/v1/models?auth_token="+testRateLimitKeyA, nil)
+				return httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models?auth_token="+testRateLimitKeyA, nil)
 			},
 		},
 	}
@@ -253,7 +253,7 @@ func TestRateLimit_JunkBearerPlusValidXApiKey(t *testing.T) {
 
 	// Exhaust key A over Bearer.
 	for i := 0; i < 2; i++ {
-		req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 		req.Header.Set("Authorization", "Bearer "+testRateLimitKeyA)
 		rr := httptest.NewRecorder()
 		s.engine.ServeHTTP(rr, req)
@@ -265,7 +265,7 @@ func TestRateLimit_JunkBearerPlusValidXApiKey(t *testing.T) {
 	// Rotating junk Bearer headers paired with valid X-Api-Key must still hit key A's bucket.
 	for i := 0; i < 4; i++ {
 		junk := fmt.Sprintf("junk-bearer-%d", i)
-		req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 		req.Header.Set("Authorization", "Bearer "+junk)
 		req.Header.Set("X-Api-Key", testRateLimitKeyA)
 
@@ -290,24 +290,24 @@ func TestRateLimit_InvalidAndMissingKeysCreateNoBucket(t *testing.T) {
 	}, true)
 
 	requests := []*http.Request{
-		httptest.NewRequest(http.MethodGet, "/v1/models", nil),
+		httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil),
 		func() *http.Request {
-			r := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+			r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 			r.Header.Set("Authorization", "Bearer invalid-1")
 			return r
 		}(),
 		func() *http.Request {
-			r := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+			r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 			r.Header.Set("X-Api-Key", "invalid-2")
 			return r
 		}(),
 		func() *http.Request {
-			r := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+			r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 			r.Header.Set("X-Goog-Api-Key", "invalid-3")
 			return r
 		}(),
-		httptest.NewRequest(http.MethodGet, "/v1/models?key=invalid-4", nil),
-		httptest.NewRequest(http.MethodGet, "/v1/models?auth_token=invalid-5", nil),
+		httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models?key=invalid-4", nil),
+		httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models?auth_token=invalid-5", nil),
 	}
 
 	for i, req := range requests {
@@ -334,7 +334,7 @@ func TestRateLimit_SecondValidKeyKeepsOwnBudget(t *testing.T) {
 
 	// Exhaust key A.
 	for i := 0; i < 2; i++ {
-		req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 		req.Header.Set("Authorization", "Bearer "+testRateLimitKeyA)
 		rr := httptest.NewRecorder()
 		s.engine.ServeHTTP(rr, req)
@@ -342,7 +342,7 @@ func TestRateLimit_SecondValidKeyKeepsOwnBudget(t *testing.T) {
 			t.Fatalf("key A request %d: expected 200, got %d", i, rr.Code)
 		}
 	}
-	reqA3 := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	reqA3 := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 	reqA3.Header.Set("X-Api-Key", testRateLimitKeyA)
 	rrA3 := httptest.NewRecorder()
 	s.engine.ServeHTTP(rrA3, reqA3)
@@ -350,7 +350,7 @@ func TestRateLimit_SecondValidKeyKeepsOwnBudget(t *testing.T) {
 
 	// Key B still gets its full burst of 2, then 429 on the 3rd.
 	for i := 0; i < 2; i++ {
-		req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 		req.Header.Set("X-Api-Key", testRateLimitKeyB)
 		rr := httptest.NewRecorder()
 		s.engine.ServeHTTP(rr, req)
@@ -358,7 +358,7 @@ func TestRateLimit_SecondValidKeyKeepsOwnBudget(t *testing.T) {
 			t.Fatalf("key B request %d: expected 200, got %d", i, rr.Code)
 		}
 	}
-	reqB3 := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	reqB3 := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 	reqB3.Header.Set("Authorization", "Bearer "+testRateLimitKeyB)
 	rrB3 := httptest.NewRecorder()
 	s.engine.ServeHTTP(rrB3, reqB3)
@@ -381,7 +381,7 @@ func TestRateLimit_GlobalFirst(t *testing.T) {
 
 	// Two unauthenticated calls consume global burst and fail auth (401) without creating buckets.
 	for i := 0; i < 2; i++ {
-		req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 		rr := httptest.NewRecorder()
 		s.engine.ServeHTTP(rr, req)
 		if rr.Code != http.StatusUnauthorized {
@@ -391,7 +391,7 @@ func TestRateLimit_GlobalFirst(t *testing.T) {
 
 	// Next request (even with a valid key) is rejected pre-auth by the global limiter.
 	before := rateLimitCounter(t, "global")
-	reqValid := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	reqValid := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/models", nil)
 	reqValid.Header.Set("Authorization", "Bearer "+testRateLimitKeyA)
 	rrValid := httptest.NewRecorder()
 	s.engine.ServeHTTP(rrValid, reqValid)
