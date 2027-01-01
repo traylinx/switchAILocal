@@ -51,6 +51,8 @@ const (
 	refreshFailureBackoff = 5 * time.Minute
 	quotaBackoffBase      = time.Second
 	quotaBackoffMax       = 30 * time.Minute
+	// A wallet can be filled at any moment, and nobody tells us: ask again soon. The refusal itself costs nothing.
+	paymentRequiredWait = time.Minute
 )
 
 var quotaCooldownDisabled atomic.Bool
@@ -1147,7 +1149,7 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 					suspendReason = "unauthorized"
 					shouldSuspendModel = true
 				case 402:
-					next := now.Add(30 * time.Minute)
+					next := now.Add(paymentRequiredWait)
 					state.NextRetryAfter = next
 					suspendReason = "payment_required"
 					shouldSuspendModel = true
@@ -1416,7 +1418,7 @@ func applyAuthFailureState(auth *Auth, resultErr *Error, retryAfter *time.Durati
 		auth.NextRetryAfter = now.Add(30 * time.Minute)
 	case 402:
 		auth.StatusMessage = "payment_required"
-		auth.NextRetryAfter = now.Add(30 * time.Minute)
+		auth.NextRetryAfter = now.Add(paymentRequiredWait)
 	case 403:
 		auth.StatusMessage = "transient upstream error (WAF or timeout)"
 		auth.NextRetryAfter = now.Add(3 * time.Second)
